@@ -1,9 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChangeSet, Text } from '@codemirror/state';
-import { changesWithin, findSection, mapSection, sectionAncestors } from '../src/sections.ts';
+import { changesWithin, findSection, isSectionDescendant, mapSection, sectionAncestors, sectionDisplayLabel } from '../src/sections.ts';
 
 const markdown = (text: string) => Text.of(text.split('\n'));
+
+test('subdivision permits a strict descendant and rejects the current node, its ancestor and a same-named sibling', () => {
+	const doc = markdown('# Outline\n- Parent\n  - Same\n    Child body\n- Sibling\n  - Same');
+	const sectionAt = (line: number) => findSection(doc, doc.line(line).from, true)!;
+	const parent = sectionAt(2);
+	const child = findSection(doc, doc.line(4).from)!;
+	assert.equal(child, sectionAt(3));
+	assert.equal(isSectionDescendant(child, parent), true);
+	assert.equal(isSectionDescendant(parent, parent), false);
+	assert.equal(isSectionDescendant(sectionAt(1), parent), false);
+	assert.equal(child.label, sectionAt(6).label);
+	assert.equal(isSectionDescendant(sectionAt(6), parent), false);
+});
+
+test('display labels use visible inline link text without changing the source section', () => {
+	const source = '[1:14](https://example.com/time_(code) "Timestamp") 购买VPS [资料](<notes/a b.md>)';
+	const section = findSection(markdown(`- ${source}`), 0);
+	assert.equal(section?.label, source);
+	assert.equal(sectionDisplayLabel(source), '1:14 购买VPS 资料');
+	assert.equal(sectionDisplayLabel('`[code](url)` ![image](file.png) [plain]'), '`[code](url)` ![image](file.png) [plain]');
+	assert.equal(sectionDisplayLabel(''), 'Section');
+});
 
 test('an ATX heading includes lower headings and stops before its next peer', () => {
 	const doc = markdown('# A\nBody\n\n## Child\n- bullet\n\n# B\nOutside');

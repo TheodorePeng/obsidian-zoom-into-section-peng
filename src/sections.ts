@@ -13,6 +13,25 @@ export interface Section {
 const headings = /^ATXHeading([1-6])$/;
 const sectionsByDocument = new WeakMap<Text, Section[]>();
 
+export function sectionDisplayLabel(label: string): string {
+	if (!label) return 'Section';
+	if (!label.includes('](')) return label;
+
+	let from = 0;
+	let result = '';
+	parser.parse(label).iterate({
+		enter({ node }) {
+			if (node.name !== 'Link') return undefined;
+			const [open, close, destination] = node.getChildren('LinkMark');
+			if (!open || !close || !destination || label[destination.from] !== '(') return undefined;
+			result += label.slice(from, node.from) + label.slice(open.to, close.from);
+			from = node.to;
+			return false;
+		},
+	});
+	return result + label.slice(from);
+}
+
 function headingLevel(node: SyntaxNode): number {
 	return Number(headings.exec(node.name)?.[1]) || 0;
 }
@@ -126,8 +145,12 @@ export function sameSection(a: Section, b: Section): boolean {
 	return a.from === b.from && a.kind === b.kind;
 }
 
+export function isSectionDescendant(section: Section, parent: Section): boolean {
+	return section.from > parent.from && section.to <= parent.to;
+}
+
 export function sectionAncestors(doc: Text, section: Section): Section[] {
-	return readSections(doc).filter(candidate => candidate.from < section.from && candidate.to >= section.to);
+	return readSections(doc).filter(candidate => isSectionDescendant(section, candidate));
 }
 
 export function mapSection(section: Section, changes: ChangeDesc, before: Text, after: Text): Section | undefined {

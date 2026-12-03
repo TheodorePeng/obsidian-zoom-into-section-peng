@@ -6,13 +6,18 @@
 .zoom-into-section-peng-context {
 	display: flex;
 	align-items: center;
-	gap: var(--size-4-2);
+	gap: var(--size-4-1);
 	min-width: 0;
+	min-height: 26px;
 	overflow-x: auto;
+	overflow-y: hidden;
 	white-space: nowrap;
-	padding: var(--size-4-2) var(--size-4-4);
+	padding: 2px var(--size-4-2);
 	border-bottom: 1px solid var(--background-modifier-border);
 	color: var(--text-muted);
+	font-size: var(--font-ui-smaller, 12px);
+	line-height: 1.25;
+	scrollbar-width: none;
 }
 
 .zoom-into-section-peng-context > * {
@@ -21,7 +26,7 @@
 
 .zoom-into-section-peng-context > button,
 .zoom-into-section-peng-context > [aria-current] {
-	max-width: 24ch;
+	max-width: min(18ch, 55%);
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -30,16 +35,38 @@
 	background: transparent;
 	box-shadow: none;
 	color: var(--text-muted);
-	padding: var(--size-4-1);
+	font: inherit;
+	height: auto;
+	min-height: 20px;
+	padding: 2px var(--size-4-1);
 }
 
-.zoom-into-section-peng-context > button:hover,
-.zoom-into-section-peng-context > button:focus-visible {
+.zoom-into-section-peng-context > button:hover {
 	background: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
 
+.zoom-into-section-peng-context > button:focus-visible {
+	outline: 1px solid var(--interactive-accent);
+	outline-offset: -1px;
+	color: var(--text-normal);
+}
+
 .zoom-into-section-peng-context > [aria-current] {
+	max-width: min(28ch, 70%);
 	color: var(--text-normal);
 	font-weight: var(--font-semibold);
+}
+
+.zoom-into-section-peng-tab-label {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tooltip.zoom-into-section-peng-tooltip {
+	max-width: min(42ch, 85vw);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }

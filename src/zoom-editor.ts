@@ -2,7 +2,9 @@ import { foldedRanges, unfoldEffect } from '@codemirror/language';
 import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, keymap, showPanel } from '@codemirror/view';
 import type { Panel, ViewUpdate } from '@codemirror/view';
-import { changesWithin, mapSection, sectionAncestors } from './sections';
+import { setTooltip } from 'obsidian';
+import type { TooltipOptions } from 'obsidian';
+import { changesWithin, mapSection, sectionAncestors, sectionDisplayLabel } from './sections';
 import type { Section } from './sections';
 
 export const setZoomSection = StateEffect.define<Section | null>();
@@ -96,6 +98,11 @@ const selectSection = Prec.highest(keymap.of([{
 }]));
 
 export const refreshBreadcrumbs = StateEffect.define<null>();
+export const zoomTooltipOptions: TooltipOptions = {
+	delay: 150,
+	placement: 'bottom',
+	classes: ['zoom-into-section-peng-tooltip'],
+};
 
 export function zoomBreadcrumbs(
 	noteName: (editor: EditorView) => string,
@@ -108,38 +115,63 @@ export function zoomBreadcrumbs(
 		});
 		dom.detach();
 
-		const addLink = (label: string, destination: Section | null) => {
-			const button = dom.createEl('button', { text: label, attr: { type: 'button', title: label } });
-			button.addEventListener('click', () => navigate(editor, destination));
-		};
+		let parents: (Section | null)[] = [];
+		let labels: string[] = [];
+		const showCurrent = () => { dom.scrollLeft = dom.scrollWidth; };
 
-		const addSeparator = () => {
-			dom.createSpan({ text: '›', attr: { 'aria-hidden': 'true' } });
-		};
-
-		const render = () => {
+		const render = (revealCurrent = false) => {
 			const section = editor.state.field(zoomSection, false);
 			if (!section) return;
-			dom.empty();
-			addLink(noteName(editor), null);
-			for (const ancestor of sectionAncestors(editor.state.doc, section)) {
-				addSeparator();
-				addLink(ancestor.label || 'Section', ancestor);
+			const ancestors = sectionAncestors(editor.state.doc, section);
+			parents = [null, ...ancestors];
+			const nextLabels = [noteName(editor), ...ancestors.map(node => sectionDisplayLabel(node.label)),
+				sectionDisplayLabel(section.label)];
+			if (nextLabels.length === labels.length && nextLabels.every((label, index) => label === labels[index])) {
+				if (revealCurrent) showCurrent();
+				return;
 			}
-			addSeparator();
-			const label = section.label || 'Section';
-			dom.createSpan({ text: label, attr: { 'aria-current': 'location', title: label } });
-			dom.scrollLeft = dom.scrollWidth;
+
+			const scrollLeft = dom.scrollLeft;
+			const focused = Array.from(dom.querySelectorAll('button')).findIndex(button => button === dom.doc.activeElement);
+			labels = nextLabels;
+			dom.empty();
+			labels.forEach((label, index) => {
+				if (index) dom.createSpan({ text: '›', attr: { 'aria-hidden': 'true' } });
+				if (index === labels.length - 1) {
+					const current = dom.createSpan({ text: label, attr: { 'aria-current': 'location' } });
+					setTooltip(current, label, zoomTooltipOptions);
+					return;
+				}
+				const button = dom.createEl('button', { text: label, attr: { type: 'button' } });
+				setTooltip(button, label, zoomTooltipOptions);
+				button.addEventListener('click', () => {
+					const destination = parents[index];
+					if (destination !== undefined) navigate(editor, destination);
+				});
+				button.addEventListener('focus', () => {
+					const item = button.getBoundingClientRect();
+					const bar = dom.getBoundingClientRect();
+					if (index === 0) dom.scrollLeft = 0;
+					else if (item.left < bar.left) dom.scrollLeft += item.left - bar.left;
+					else if (item.right > bar.right) dom.scrollLeft += item.right - bar.right;
+				});
+			});
+			if (revealCurrent) showCurrent();
+			else {
+				dom.scrollLeft = scrollLeft;
+				if (focused >= 0) dom.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
+			}
 		};
 
 		render();
 		return {
 			dom,
 			top: true,
-			mount: () => { dom.scrollLeft = dom.scrollWidth; },
+			mount: showCurrent,
 			update(update: ViewUpdate) {
+				const switched = update.transactions.some(transaction => transaction.effects.some(effect => effect.is(setZoomSection)));
 				if (update.docChanged || update.startState.field(zoomSection, false) !== update.state.field(zoomSection, false)
-					|| update.transactions.some(transaction => transaction.effects.some(effect => effect.is(refreshBreadcrumbs)))) render();
+					|| update.transactions.some(transaction => transaction.effects.some(effect => effect.is(refreshBreadcrumbs)))) render(switched);
 			},
 		};
 	};

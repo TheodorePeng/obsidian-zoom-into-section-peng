@@ -1,6 +1,7 @@
-import { EditorView } from '@codemirror/view';
-import { MarkdownView, Plugin } from 'obsidian';
-import { codeMirror } from './fold-isolation';
+import { EditorView, ViewPlugin } from '@codemirror/view';
+import { Component, Plugin } from 'obsidian';
+import type { WorkspaceContainer } from 'obsidian';
+import { canvasSource } from './canvas-source';
 import { readSettings, ZoomSettingTab } from './settings';
 import type { OpeningLocation } from './settings';
 import { zoomBreadcrumbs, zoomEditor, zoomSection } from './zoom-editor';
@@ -14,8 +15,32 @@ export default class ZoomIntoSection extends Plugin {
 		this.addSettingTab(new ZoomSettingTab(this));
 
 		const tabs = new ZoomTabs(this.app);
+		const iframeClicks = new AbortController();
+		this.register(() => iframeClicks.abort());
 		this.registerEditorExtension([
 			zoomEditor,
+			ViewPlugin.define(editor => {
+				const click = (event: MouseEvent) => tabs.handleClick(event, this.settings.openingLocation, editor);
+				let listening: Document | undefined;
+				const sync = () => {
+					// Canvas can create the editor before mounting it in the iframe.
+					const owner = editor.dom.ownerDocument;
+					const doc = owner.defaultView?.frameElement ? owner : undefined;
+					if (listening === doc) return;
+					listening?.removeEventListener('click', click, true);
+					listening = doc;
+					doc?.addEventListener('click', click, { capture: true, signal: iframeClicks.signal });
+				};
+				sync();
+				editor.dom.addEventListener('focusin', sync, { signal: iframeClicks.signal });
+				return {
+					update: sync,
+					destroy: () => {
+						listening?.removeEventListener('click', click, true);
+						editor.dom.removeEventListener('focusin', sync);
+					},
+				};
+			}),
 			zoomBreadcrumbs(
 				editor => tabs.noteName(editor),
 				(editor, section) => tabs.navigate(editor, section),
@@ -31,25 +56,46 @@ export default class ZoomIntoSection extends Plugin {
 			this.addCommand({
 				id,
 				name,
-				editorCheckCallback: (checking, editor, context) => {
-					if (!(context instanceof MarkdownView)) return false;
-					const cm = codeMirror(editor);
-					if (!cm) return false;
-					const section = tabs.find(context, cm, cm.state.selection.main.head);
-					if (!section) return false;
-					if (!checking) tabs.open(context, cm, section, location ?? this.settings.openingLocation);
-					return true;
-				},
+				checkCallback: checking => tabs.command(checking, location ?? this.settings.openingLocation),
 			});
 		};
 		addOpenCommand('open-section-in-zoom-tab', 'Open section in zoom tab');
 		addOpenCommand('open-section-in-current-tab-group', 'Open section in current tab group', 'same-group');
 		addOpenCommand('open-section-in-right-split', 'Open section in right split', 'right-split');
-		this.registerEvent(this.app.workspace.on('layout-change', () => tabs.checkLayout()));
-		this.registerEvent(this.app.workspace.on('file-open', () => tabs.checkLayout()));
+		const workspace = this.app.workspace;
+		this.registerEvent(workspace.on('layout-change', () => tabs.checkLayout()));
+		this.registerEvent(workspace.on('file-open', () => tabs.checkLayout()));
 		this.registerEvent(this.app.vault.on('rename', file => tabs.refreshFile(file)));
-		this.registerDomEvent(this.app.workspace.containerEl, 'click', event => {
-			tabs.handleClick(event, this.settings.openingLocation);
-		}, { capture: true });
+
+		const listeners = new Map<WorkspaceContainer, Component>();
+		let unloaded = false;
+		const registerWindow = (container: WorkspaceContainer) => {
+			if (unloaded || listeners.has(container)) return;
+			const component = this.addChild(new Component());
+			listeners.set(container, component);
+			component.registerDomEvent(container.doc, 'click', event => {
+				tabs.handleClick(event, this.settings.openingLocation);
+			}, { capture: true });
+		};
+		this.register(() => {
+			unloaded = true;
+			listeners.clear();
+		});
+		this.registerEvent(workspace.on('window-open', registerWindow));
+		this.registerEvent(workspace.on('window-close', container => {
+			const component = listeners.get(container);
+			if (component) this.removeChild(component);
+			listeners.delete(container);
+			tabs.closeWindow(container);
+		}));
+		workspace.onLayoutReady(() => {
+			if (unloaded) return;
+			registerWindow(workspace.rootSplit);
+			workspace.iterateAllLeaves(leaf => {
+				registerWindow(leaf.getContainer());
+				// The workspace refreshes Markdown tabs when extensions change, but leaves open Canvas editors alone.
+				canvasSource(leaf)?.refreshOptions();
+			});
+		});
 	}
 }

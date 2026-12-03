@@ -11,6 +11,7 @@ Open and navigate editable sections of an Obsidian note, while the outline tab k
 | Obsidian | **1.15.1** or newer |
 | Platform | **Desktop only** (verified on macOS; Windows and Linux are untested) |
 | Mode | **Live Preview** for the `⌘`-click entry point |
+| Sources | Markdown tabs, **Canvas file cards**, and **pop-out windows** |
 
 ## Install with BRAT
 
@@ -47,16 +48,20 @@ In BRAT, run **Check for updates to all beta plugins**, or enable auto-update. E
 ## Usage
 
 - **Open a zoom tab**: in Live Preview, hold `⌘` and click a bullet's or heading's fold arrow. You can also place the cursor inside a node and run **Open section in zoom tab**.
+- **Canvas**: inside a Canvas file card, the same `⌘`-click on a bullet's or heading's fold arrow opens the zoom tab. With exactly one Markdown card selected and being edited, **Open section in zoom tab** also works there and uses the card's cursor position.
+- **Pop-out windows**: zoom tabs, the right-split pane, and `⌘`-click all work in a pop-out window. Each window keeps its own right-split pane, so a split created in the main window is not reused in the pop-out one.
 - **Tab location**: set **Default Zoom Tab location** in the plugin settings to open in the same tab group or in a right split. The commands **Open section in current tab group** and **Open section in right split** override it once. Opening the same section again in the same group switches to the existing tab.
-- **Navigate**: the breadcrumb at the top of the zoom tab shows the note name, the parent chain, and the current node. Click a parent to widen the editable range in place, or click the note name to restore the whole note in the current tab. Same-named nodes are distinguished by line number.
+- **Navigate**: the breadcrumb at the top of the zoom tab shows the note name, the parent chain, and the current node. Click a parent to widen the editable range in place, or click the note name to restore the whole note in the current tab. The current node is plain text and shows its full label on hover; a path wider than the bar scrolls horizontally, and focusing a parent scrolls it into view. Link syntax in a label is shown as its visible text. Same-named nodes are distinguished by line number, and the zoom tab's own title uses the same visible label with the file path and line on hover.
 - **Edit**: `⌘A` selects the whole section, and the entry node itself stays editable. If the entry node is deleted or the structure shifts so the range cannot be located reliably, the tab falls back to showing the full note.
 - **State**: zoom state is per session. After a restart Obsidian may restore open zoom tabs as ordinary Markdown tabs.
 
 ## 使用
 
 - **打开 Zoom 标签**：在 Live Preview 中按住 `⌘` 点击无序列表标记或标题的折叠箭头；也可以将光标放在 node 内，运行 **Open section in zoom tab**。
+- **Canvas**：在 Canvas 文件卡片内，同样用 `⌘` 点击列表标记或标题的折叠箭头即可打开 Zoom 标签。只选中一张正在编辑的 Markdown 卡片时，**Open section in zoom tab** 也可用，并采用卡片内的光标位置。
+- **弹出窗口**：Zoom 标签、右侧分栏和 `⌘` 点击在弹出窗口中同样可用。每个窗口维护自己的右侧分栏，主窗口建立的分栏不会被弹出窗口复用。
 - **标签位置**：在插件设置的 **Default Zoom Tab location** 中选择与大纲标签同组或右侧分栏。**Open section in current tab group** 和 **Open section in right split** 可单次指定位置。同一标签组重复打开同一个 Section 时，会切换到已有标签。
-- **切换 Section**：Zoom 标签顶部的面包屑显示笔记名、父层和当前 node。点击父层可以原地扩大编辑范围，点击笔记名则在当前标签恢复整篇笔记。同名 node 用行号区分。
+- **切换 Section**：Zoom 标签顶部的面包屑显示笔记名、父层和当前 node。点击父层可以原地扩大编辑范围，点击笔记名则在当前标签恢复整篇笔记。当前 node 为纯文本，悬停显示完整标题；路径超出栏宽时横向滚动，聚焦某一层会把它滚入可见范围。标签中的行内链接显示为可见文字。同名 node 用行号区分，Zoom 标签自身的标题也使用同样的可见文字，并在悬停时显示文件路径与行号。
 - **编辑**：`⌘A` 选择整个 Section，入口 node 本身也可编辑。若入口被删除或结构变化导致范围无法可靠定位，标签会回退为显示完整笔记。
 - **状态**：Zoom 状态按本次会话管理。重启后 Obsidian 有可能把已打开的标签恢复为普通 Markdown 标签。
 
@@ -86,7 +91,11 @@ npm run build
 
 Acceptance evidence, tested environments, and re-run steps are in the [acceptance record](docs/acceptance.md).
 
+That record covers **0.2.0**. Canvas file cards, pop-out windows, and the breadcrumb and tab-title changes introduced in **0.2.1** are not part of it yet.
+
 验收证据、测试环境与重跑步骤见[验收记录](docs/acceptance.md)。
+
+该记录覆盖的是 **0.2.0**。**0.2.1** 引入的 Canvas 文件卡片、弹出窗口以及面包屑与标签标题改动尚未写入该记录。
 
 ## License
 

@@ -33,8 +33,9 @@ export interface FoldIsolation {
 	release(): void;
 }
 
-function outlineFolds(outline: MarkdownView, file: TFile, doc: Text): FoldInfo | null | undefined {
-	if (outline.file !== file || outline.getMode() !== 'source' || !codeMirror(outline.editor)?.state.doc.eq(doc)) return;
+function outlineFolds(outline: MarkdownView | undefined, file: TFile, doc: Text): FoldInfo | null | undefined {
+	if (!outline || outline.leaf.view !== outline || !outline.containerEl.isConnected
+		|| outline.file !== file || outline.getMode() !== 'source' || !codeMirror(outline.editor)?.state.doc.eq(doc)) return;
 	const native = outline as unknown as NativeMarkdownView;
 	return native.currentMode.getFoldInfo();
 }
@@ -77,7 +78,7 @@ function restoreFolds(editor: EditorView, info: FoldInfo | null): void {
 	if (effects.length) editor.dispatch({ effects, annotations: Transaction.addToHistory.of(false) });
 }
 
-export function isolateFolds(app: App, view: MarkdownView, file: TFile, outline: MarkdownView): FoldIsolation | undefined {
+export function isolateFolds(app: App, view: MarkdownView, file: TFile, outline?: MarkdownView): FoldIsolation | undefined {
 	const native = view as unknown as NativeMarkdownView;
 	const mode = native.currentMode;
 	const manager = (app as App & { foldManager?: { load(file: TFile): FoldInfo | null } }).foldManager;
