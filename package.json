@@ -1,6 +1,6 @@
 {
   "name": "obsidian-zoom-into-section-peng",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Open and navigate editable sections while keeping the original outline.",
   "main": "main.js",
