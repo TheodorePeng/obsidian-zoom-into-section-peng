@@ -175,3 +175,15 @@ export function changesWithin(section: Section, changes: ChangeDesc): boolean {
 	});
 	return within;
 }
+
+/** Renderer block lines and list item offsets are zero-based. */
+export function findRenderedSection(
+	doc: Text, kind: Section['kind'], start: number, end: number, relative?: string,
+): Section | undefined {
+	if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(end) || end < start) return;
+	if (kind === 'bullet' && (relative === undefined || !/^\d+$/.test(relative))) return;
+	const line = start + (kind === 'bullet' ? Number(relative) : 0);
+	if (!Number.isSafeInteger(line) || line > end || line >= doc.lines) return;
+	const section = findSection(doc, doc.line(line + 1).from, true);
+	return section?.kind === kind ? section : undefined;
+}

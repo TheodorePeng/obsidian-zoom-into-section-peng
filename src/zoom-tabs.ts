@@ -3,7 +3,9 @@ import type { ViewUpdate } from '@codemirror/view';
 import type { Text } from '@codemirror/state';
 import { editorInfoField, editorLivePreviewField, MarkdownView, Notice, setTooltip, View, WorkspaceTabs, WorkspaceWindow } from 'obsidian';
 import type { App, TAbstractFile, TFile, WorkspaceContainer, WorkspaceLeaf } from 'obsidian';
-import { canvasSource } from './canvas-source';
+import { canvasPreviewSource, canvasSource } from './canvas-source';
+import { previewClickTarget, previewSection } from './preview-source';
+import type { PreviewMode } from './preview-source';
 import { codeMirror, isolateFolds } from './fold-isolation';
 import type { FoldIsolation } from './fold-isolation';
 import { findSection, isSectionDescendant, sameSection, sectionAncestors, sectionDisplayLabel } from './sections';
@@ -79,6 +81,12 @@ export class ZoomTabs {
 		const section = findSection(doc, hit?.position ?? card.position, true);
 		if (!section) return;
 
+		return this.filePreviewZoomSource(leaf, file, doc, section, card.isCurrent);
+	}
+
+	private filePreviewZoomSource(
+		leaf: WorkspaceLeaf, file: TFile, doc: Text, section: Section, isCurrent: (afterOpen: boolean) => boolean,
+	): ZoomSource {
 		const workspace = this.app.workspace;
 		const outlines = workspace.getLeavesOfType('markdown').filter(candidate => candidate.view instanceof MarkdownView
 			&& candidate.view.file === file && candidate.view.getMode() === 'source' && !this.tabs.has(candidate));
@@ -89,10 +97,30 @@ export class ZoomTabs {
 			isCurrent: destination => {
 				const active = workspace.getActiveViewOfType(View)?.leaf;
 				return (active === leaf || (!!destination && active === destination))
-					&& card.isCurrent(!!destination);
+					&& isCurrent(!!destination);
 			},
 			fileMatches: async () => (await this.app.vault.read(file)).replace(/\r\n?/g, '\n') === doc.toString(),
 		};
+	}
+
+	private previewZoomSource(target: Element): ZoomSource | undefined {
+		const control = target.closest('button, select, textarea, [contenteditable="true"], [role="button"], .task-list-item-checkbox');
+		if (control && !control.matches('.heading-collapse-indicator')) return;
+		const leaf = this.app.workspace.getActiveViewOfType(View)?.leaf;
+		if (!leaf || !this.sourceContainer(leaf)) return;
+		const view = leaf.view;
+		if (view instanceof MarkdownView) {
+			const file = view.file;
+			const mode = view.previewMode as PreviewMode;
+			if (!file || view.getMode() !== 'preview') return;
+			const hit = previewSection(mode, view.contentEl, target);
+			if (!hit) return;
+			return this.filePreviewZoomSource(leaf, file, hit.doc, hit.section, afterOpen =>
+				leaf.view === view && view.file === file && view.getMode() === 'preview'
+				&& view.previewMode === mode && hit.isCurrent(afterOpen));
+		}
+		const hit = canvasPreviewSource(leaf, target);
+		return hit ? this.filePreviewZoomSource(leaf, hit.file, hit.doc, hit.section, hit.isCurrent) : undefined;
 	}
 
 	command(checking: boolean, location: OpeningLocation): boolean {
@@ -122,7 +150,16 @@ export class ZoomTabs {
 		const marker = target.closest('.list-bullet, .cm-formatting-list-ul, .cm-fold-indicator');
 		const line = marker?.closest('.cm-line');
 		const root = line?.closest('.cm-editor');
-		if (!marker || !line || !root) return;
+		if (!marker || !line || !root) {
+			if (iframeEditor) return;
+			const hit = previewClickTarget(target, event.clientX, event.clientY);
+			const source = hit && this.previewZoomSource(hit);
+			if (!source) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.open(source, location);
+			return;
+		}
 		if (iframeEditor && iframeEditor.dom !== root) return;
 		const editor = iframeEditor ?? EditorView.findFromDOM(root as HTMLElement);
 		if (!editor) return;

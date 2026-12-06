@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChangeSet, Text } from '@codemirror/state';
-import { changesWithin, findSection, isSectionDescendant, mapSection, sectionAncestors, sectionDisplayLabel } from '../src/sections.ts';
+import { changesWithin, findRenderedSection, findSection, isSectionDescendant, mapSection, sectionAncestors, sectionDisplayLabel } from '../src/sections.ts';
 
 const markdown = (text: string) => Text.of(text.split('\n'));
 
@@ -132,4 +132,22 @@ test('compact nested bullets share the outer entry for their physical line', () 
 	assert.equal(section.to, doc.line(3).to);
 	const nested = findSection(doc, doc.line(3).from, true)!;
 	assert.deepEqual(sectionAncestors(doc, nested).map(s => s.line), [1, 2]);
+});
+
+
+test('preview anchors locate duplicate headings and nested list items by source position', () => {
+	const doc = markdown('# Same\n\n- Same\n  - Same\n\n# Same\n\n- Same');
+	assert.equal(findRenderedSection(doc, 'heading', 5, 5)?.line, 6);
+	assert.equal(findRenderedSection(doc, 'bullet', 2, 4, '1')?.line, 4);
+	assert.equal(findRenderedSection(doc, 'bullet', 7, 7, '0')?.line, 8);
+});
+
+test('preview anchors reject invalid lines, block mismatches, and non-section targets', () => {
+	const doc = markdown('# Title\n\n- Bullet\nBody');
+	for (const invalid of [undefined, '', '-1', '1.2', '1e0', '257']) {
+		assert.equal(findRenderedSection(doc, 'bullet', 2, 2, invalid), undefined);
+	}
+	assert.equal(findRenderedSection(doc, 'bullet', 0, 0, '0'), undefined);
+	assert.equal(findRenderedSection(doc, 'heading', 2, 3), undefined);
+	assert.equal(findRenderedSection(doc, 'heading', 4, 4), undefined);
 });

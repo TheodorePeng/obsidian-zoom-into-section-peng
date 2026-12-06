@@ -1,6 +1,8 @@
 import { TFile } from 'obsidian';
 import type { Editor, ItemView, WorkspaceLeaf } from 'obsidian';
 import { codeMirror } from './fold-isolation';
+import { previewSection } from './preview-source';
+import type { PreviewMode } from './preview-source';
 
 // Canvas file cards host their editors in iframes. Keep the private Canvas
 // shape here so missing internals only affect file card Zoom.
@@ -8,7 +10,7 @@ interface CanvasNode {
 	isEditing?: boolean;
 	nodeEl?: HTMLElement;
 	file?: TFile;
-	child?: { file?: TFile; editor?: Editor; editMode?: { updateOptions?: () => void } };
+	child?: { file?: TFile; editor?: Editor; editMode?: { updateOptions?: () => void }; previewMode?: PreviewMode };
 	getData?: () => { type?: string; subpath?: string };
 }
 
@@ -69,4 +71,31 @@ export function canvasSource(leaf: WorkspaceLeaf) {
 				&& editorBelongsToCard() && editor.state.doc.eq(doc);
 		},
 	};
+}
+
+export function canvasPreviewSource(leaf: WorkspaceLeaf, target: Element) {
+	const view = leaf.view as CanvasView;
+	if (view.getViewType() !== 'canvas' || !view.containerEl.contains(target)) return;
+	const canvas = view.canvas;
+	const nodes = canvas?.nodes;
+	if (!(nodes instanceof Map)) return;
+	const nodeEl = target.closest<HTMLElement>('.canvas-node');
+	if (!nodeEl) return;
+	const entry = [...nodes].find(([, node]) => node.nodeEl === nodeEl);
+	if (!entry) return;
+	const [id, card] = entry;
+	const file = card.file;
+	const mode = card.child?.previewMode;
+	if (!(file instanceof TFile) || file.extension !== 'md' || !mode) return;
+	const current = () => {
+		const data = card.getData?.();
+		return leaf.view === view && view.canvas === canvas && canvas?.nodes === nodes && nodes.get(id) === card
+			&& card.nodeEl === nodeEl && nodeEl.isConnected && view.containerEl.contains(nodeEl)
+			&& card.file === file && card.child?.file === file && card.child.previewMode === mode
+			&& ![...nodes.values()].some(node => node.isEditing) && data?.type === 'file' && !data.subpath;
+	};
+	if (!current()) return;
+	const hit = previewSection(mode, nodeEl, target);
+	if (!hit) return;
+	return { ...hit, file, isCurrent: (afterOpen: boolean) => current() && hit.isCurrent(afterOpen) };
 }
