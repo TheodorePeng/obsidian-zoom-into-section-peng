@@ -13,6 +13,30 @@ export interface Section {
 const headings = /^ATXHeading([1-6])$/;
 const sectionsByDocument = new WeakMap<Text, Section[]>();
 
+interface FoldHeading {
+	kind: 'heading';
+	line: number;
+	lastLine: number;
+	level: number;
+	parent: FoldHeading | undefined;
+	hasContent: boolean;
+}
+
+interface FoldListItem {
+	kind: 'bullet' | 'ordered';
+	line: number;
+	to: number;
+	depth: number;
+	parent: FoldListItem | undefined;
+	heading: FoldHeading | undefined;
+}
+
+const foldStructureByDocument = new WeakMap<Text, {
+	headings: FoldHeading[];
+	items: FoldListItem[];
+	text: string;
+}>();
+
 export function sectionDisplayLabel(label: string): string {
 	if (!label) return 'Section';
 	if (!label.includes('](')) return label;
@@ -92,15 +116,87 @@ function withoutComments(text: string, firstContent: number): string {
 	return parts.join('');
 }
 
+function parseDocument(doc: Text) {
+	const text = doc.toString();
+	const firstContent = frontmatterEnd(doc);
+	const parsedText = withoutComments(text, firstContent);
+	return { text, firstContent, parsedText, tree: parser.parse(parsedText) };
+}
+
+function readFoldStructure(doc: Text) {
+	const cached = foldStructureByDocument.get(doc);
+	if (cached) return cached;
+
+	const { firstContent, parsedText, tree } = parseDocument(doc);
+	const structure = { headings: [] as FoldHeading[], items: [] as FoldListItem[], text: parsedText };
+	const headingStack: FoldHeading[] = [];
+	for (let block = tree.topNode.firstChild; block; block = block.nextSibling) {
+		if (block.from < firstContent) continue;
+		const level = headingLevel(block) || Number(/^SetextHeading([12])$/.exec(block.name)?.[1]) || 0;
+		if (level) {
+			while (headingStack.length && headingStack[headingStack.length - 1]!.level >= level) headingStack.pop();
+			const heading: FoldHeading = {
+				kind: 'heading',
+				line: doc.lineAt(block.from).number,
+				lastLine: doc.lineAt(contentEnd(block, parsedText)).number,
+				level,
+				parent: headingStack[headingStack.length - 1],
+				hasContent: false,
+			};
+			headingStack.push(heading);
+			structure.headings.push(heading);
+			continue;
+		}
+
+		for (const heading of headingStack) heading.hasContent = true;
+		const heading = headingStack[headingStack.length - 1];
+		const listStack: FoldListItem[] = [];
+		block.cursor().iterate(node => {
+			if (node.name !== 'ListItem') return;
+			const parent = listStack[listStack.length - 1];
+			const item: FoldListItem = {
+				kind: node.node.parent?.name === 'BulletList' ? 'bullet' : 'ordered',
+				line: doc.lineAt(node.from).number,
+				to: contentEnd(node.node, parsedText),
+				depth: (parent?.depth ?? 0) + 1,
+				parent,
+				heading,
+			};
+			listStack.push(item);
+			if (parent?.line !== item.line) structure.items.push(item);
+		}, node => {
+			if (node.name === 'ListItem') listStack.pop();
+		});
+	}
+	foldStructureByDocument.set(doc, structure);
+	return structure;
+}
+
+export function sameLevelFoldGroup(doc: Text, position: number, scope: 'branch' | 'note') {
+	const structure = readFoldStructure(doc);
+	const line = doc.lineAt(position);
+	const heading = structure.headings.find(item => item.line <= line.number && item.lastLine >= line.number);
+	if (heading) {
+		return structure.headings.filter(item => item.level === heading.level
+			&& (scope === 'note' || item.parent === heading.parent));
+	}
+	if (!structure.text.slice(line.from, line.to).trim()) return [];
+	for (let index = structure.items.length - 1; index >= 0; index--) {
+		const item = structure.items[index]!;
+		if (item.line > line.number || (item.line !== line.number && item.to <= line.from)) continue;
+		if (item.kind !== 'bullet') return [];
+		return structure.items.filter(candidate => candidate.kind === 'bullet' && candidate.depth === item.depth
+			&& (scope === 'note' || (item.parent ? candidate.parent === item.parent : candidate.heading === item.heading)));
+	}
+	return [];
+}
+
 function readSections(doc: Text): Section[] {
 	const cached = sectionsByDocument.get(doc);
 	if (cached) return cached;
 
-	const text = doc.toString();
 	const sections: Section[] = [];
-	const firstContent = frontmatterEnd(doc);
-	const parsedText = withoutComments(text, firstContent);
-	const tree = parser.parse(parsedText);
+	const { text, firstContent, parsedText, tree } = parseDocument(doc);
 	tree.iterate({
 		enter({ node }) {
 			if (node.name !== 'Document' && node.to <= firstContent) return false;

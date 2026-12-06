@@ -1,9 +1,12 @@
 import { EditorView, ViewPlugin } from '@codemirror/view';
-import { Component, Plugin } from 'obsidian';
+import { Component, MarkdownView, Plugin } from 'obsidian';
 import type { WorkspaceContainer } from 'obsidian';
 import { canvasSource } from './canvas-source';
+import { codeMirror } from './fold-isolation';
+import { sameLevelFoldGroup } from './sections';
 import { readSettings, ZoomSettingTab } from './settings';
 import type { OpeningLocation } from './settings';
+import { toggleSameLevelFolds } from './smart-folding';
 import { zoomBreadcrumbs, zoomEditor, zoomSection } from './zoom-editor';
 import { ZoomTabs } from './zoom-tabs';
 
@@ -62,6 +65,24 @@ export default class ZoomIntoSection extends Plugin {
 		addOpenCommand('open-section-in-zoom-tab', 'Open section in zoom tab');
 		addOpenCommand('open-section-in-current-tab-group', 'Open section in current tab group', 'same-group');
 		addOpenCommand('open-section-in-right-split', 'Open section in right split', 'right-split');
+		for (const [scope, name] of [
+			['branch', 'Toggle same-level folds in branch'],
+			['note', 'Toggle same-level folds in note'],
+		] as const) {
+			this.addCommand({
+				id: `toggle-same-level-folds-in-${scope}`,
+				name,
+				editorCheckCallback: (checking, editor, context) => {
+					if (!(context instanceof MarkdownView) || context.editor !== editor || context.getMode() !== 'source') return false;
+					const view = codeMirror(editor);
+					if (!view || view.state.field(zoomSection, false)) return false;
+					const group = sameLevelFoldGroup(view.state.doc, view.state.selection.main.head, scope);
+					if (!group.length) return false;
+					if (!checking) toggleSameLevelFolds(view, group);
+					return true;
+				},
+			});
+		}
 		const workspace = this.app.workspace;
 		this.registerEvent(workspace.on('layout-change', () => tabs.checkLayout()));
 		this.registerEvent(workspace.on('file-open', () => tabs.checkLayout()));
